@@ -41,15 +41,14 @@ do not waste time on the wrong fix.
 AntigravityBypassFA/
 ├── lib/
 │   ├── core/core_runner.dart   # runs the core, parses doctor --json + status
-│   ├── core/reachability.dart  # Android companion probe
 │   ├── i18n/fa.dart            # all UI copy
 │   ├── i18n/findings_fa.dart   # 33 diagnostic ids in Persian
-│   └── ui/                     # theme, dashboard, Android screen
+│   └── ui/                     # theme, dashboard, widgets
 ├── assets/
 │   ├── core/                   # engine binary, added at build time
 │   ├── fonts/                  # Vazirmatn
 │   └── branding/               # icon
-└── .github/workflows/build.yml # Windows / macOS / Linux / Android
+└── .github/workflows/build.yml # Windows / macOS / Linux
 ```
 
 The engine is extracted on first launch into the per-user data directory:
@@ -85,15 +84,6 @@ Per-platform asset names, data directories and the elevation model are documente
 flutter analyze
 flutter test
 ```
-
----
-
-## Android
-
-The desktop engine patches installed desktop clients and rewrites system DNS —
-neither exists on Android. The mobile build is therefore a **companion**: it
-probes whether Google endpoints are reachable from the current network and walks
-the user through Android's Private DNS. Details: [`docs/android.md`](docs/android.md).
 
 ---
 

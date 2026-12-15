@@ -43,13 +43,9 @@
 | Windows 10/11 (x64) | `antigravity-bypass-fa-windows.zip` | ✅ تست‌شده |
 | Linux (x64) | `antigravity-bypass-fa-linux-x64.tar.gz` | ✅ بیلد موفق |
 | macOS (Intel / Apple Silicon) | `antigravity-bypass-fa-macos.zip` | ⏳ وقتی رانر macOS در دسترس باشد |
-| Android | `app-*-release.apk` | ✅ اپ همراه (نه پچر) |
 
 روی ویندوز، فایل `.exe` را اجرا کنید و به پنجرهٔ UAC «بله» بگویید (برنامه برای تغییر فایل‌های
 سیستمی به دسترسی مدیر نیاز دارد).
-
-> **اندروید:** این هسته اپلیکیشن‌های دسکتاپ را پچ می‌کند و روی اندروید معنا ندارد. توضیح کامل و
-> برنامهٔ راه در [`docs/android.md`](docs/android.md) آمده است.
 
 ---
 

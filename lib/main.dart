@@ -1,10 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import 'core/app_log.dart';
 import 'i18n/fa.dart';
-import 'ui/android_page.dart';
 import 'ui/home_page.dart';
 import 'ui/theme.dart';
 
@@ -29,9 +26,9 @@ class BypassApp extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
-      // Mobile cannot patch desktop binaries, so it gets a purpose-built screen
-      // instead of a broken desktop control panel.
-      home: Platform.isAndroid ? const AndroidPage() : const HomePage(),
+      // Desktop only: the engine patches installed desktop clients and rewrites
+      // system DNS, neither of which exists on mobile.
+      home: const HomePage(),
     );
   }
 }

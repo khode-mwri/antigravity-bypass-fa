@@ -120,38 +120,10 @@ jobs:
           path: build/linux/x64/release/bundle/
           if-no-files-found: error
 
-  # ── Android ───────────────────────────────────────────────────────────────
-  # The desktop engine cannot run on Android; this target builds a companion
-  # app that guides the user and verifies reachability. See docs/android.md.
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - run: flutter pub get
-      - run: flutter build apk --release --split-per-abi
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: error
-
   # ── release ───────────────────────────────────────────────────────────────
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, android]
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -174,6 +146,5 @@ jobs:
           files: |
             dist/antigravity-bypass-fa-windows.zip
             dist/antigravity-bypass-fa-linux-x64.tar.gz
-            dist/android/*.apk
             dist/antigravity-bypass-fa-macos.zip
           generate_release_notes: true
