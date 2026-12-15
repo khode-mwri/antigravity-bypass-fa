@@ -45,10 +45,13 @@ class Privileges {
         // Start-Process -Verb RunAs is the supported way to raise the UAC
         // prompt for another process.
         final quotedExe = _psQuote(exe);
-        final quotedArgs = args.map(_psQuote).join(',');
+        // Start-Process rejects an empty -ArgumentList, so the switch is only
+        // added when the app was actually launched with arguments.
+        final commandArgs = args.isEmpty
+            ? ''
+            : ' -ArgumentList ' + args.map(_psQuote).join(',');
         final command =
-            'Start-Process -FilePath $quotedExe '
-            '-ArgumentList @($quotedArgs) -Verb RunAs';
+            'Start-Process -FilePath $quotedExe$commandArgs -Verb RunAs';
         final result = await Process.run('powershell', [
           '-NoProfile',
           '-NonInteractive',
