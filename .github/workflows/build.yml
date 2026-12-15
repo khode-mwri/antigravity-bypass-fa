@@ -54,8 +54,11 @@ jobs:
           if-no-files-found: error
 
   # ── macOS ─────────────────────────────────────────────────────────────────
+  # macOS runners are not always available on the free plan (the job comes back
+  # as "cancelled" without ever starting), so this job must not fail the pipeline.
   macos:
     runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -148,7 +151,7 @@ jobs:
   # ── release ───────────────────────────────────────────────────────────────
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos, linux, android]
+    needs: [windows, linux, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,14 +166,14 @@ jobs:
           cd dist
           (cd windows && zip -qr ../antigravity-bypass-fa-windows.zip .)
           (cd linux && tar czf ../antigravity-bypass-fa-linux-x64.tar.gz .)
-          (cd macos && zip -qry ../antigravity-bypass-fa-macos.zip .)
+          if [ -d macos ]; then (cd macos && zip -qry ../antigravity-bypass-fa-macos.zip .); fi
           cd ..
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/antigravity-bypass-fa-windows.zip
-            dist/antigravity-bypass-fa-macos.zip
             dist/antigravity-bypass-fa-linux-x64.tar.gz
             dist/android/*.apk
+            dist/antigravity-bypass-fa-macos.zip
           generate_release_notes: true
