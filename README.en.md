@@ -74,6 +74,8 @@ flutter build windows --release   # or macos / linux / apk
 ```
 
 CI fetches the matching engine release automatically (`CORE_VERSION`).
+Per-platform asset names, data directories and the elevation model are documented in
+[`docs/packaging.md`](docs/packaging.md).
 
 ---
 
