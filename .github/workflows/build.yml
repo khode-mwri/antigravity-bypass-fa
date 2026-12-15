@@ -1,0 +1,176 @@
+name: build
+
+# Builds the app for every supported target and attaches the binaries to a
+# release. The open-source core (antigravity-bypass-russia, MIT) is fetched from
+# its own release page at build time, so this repository never vendors a stale
+# copy: bump CORE_VERSION to move to a newer engine.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      core_version:
+        description: "antigravity-bypass-russia release tag (e.g. v3.2.1)"
+        required: false
+        default: "v3.2.1"
+
+env:
+  CORE_VERSION: ${{ github.event.inputs.core_version || 'v3.2.1' }}
+  CORE_REPO: vezlin1/antigravity-bypass-russia
+  FLUTTER_VERSION: "3.50.3"
+
+jobs:
+  # ── Windows ───────────────────────────────────────────────────────────────
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch core binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force assets/core | Out-Null
+          $url = "https://github.com/$env:CORE_REPO/releases/download/$env:CORE_VERSION/antigravity-bypass-windows.exe"
+          Invoke-WebRequest -Uri $url -OutFile "assets/core/antigravity-bypass-windows.exe"
+          Get-Item "assets/core/antigravity-bypass-windows.exe" | Select-Object Name, Length
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter build windows --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+
+  # ── macOS ─────────────────────────────────────────────────────────────────
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch core binary
+        run: |
+          set -euo pipefail
+          mkdir -p assets/core
+          curl -fL --retry 3 -o assets/core/antigravity-bypass-macos.sh \
+            "https://github.com/$CORE_REPO/releases/download/$CORE_VERSION/antigravity-bypass-macos.sh"
+          chmod +x assets/core/antigravity-bypass-macos.sh
+          file assets/core/antigravity-bypass-macos.sh
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build macos --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/macos/Build/Products/Release/*.app
+          if-no-files-found: error
+
+  # ── Linux ─────────────────────────────────────────────────────────────────
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch core binary
+        run: |
+          set -euo pipefail
+          mkdir -p assets/core
+          curl -fL --retry 3 -o assets/core/antigravity-bypass-linux-x64 \
+            "https://github.com/$CORE_REPO/releases/download/$CORE_VERSION/antigravity-bypass-linux-x64"
+          chmod +x assets/core/antigravity-bypass-linux-x64
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build linux --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/linux/x64/release/bundle/
+          if-no-files-found: error
+
+  # ── Android ───────────────────────────────────────────────────────────────
+  # The desktop engine cannot run on Android; this target builds a companion
+  # app that guides the user and verifies reachability. See docs/android.md.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build apk --release --split-per-abi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+
+  # ── release ───────────────────────────────────────────────────────────────
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Pack archives
+        run: |
+          set -euo pipefail
+          cd dist
+          (cd windows && zip -qr ../antigravity-bypass-fa-windows.zip .)
+          (cd linux && tar czf ../antigravity-bypass-fa-linux-x64.tar.gz .)
+          (cd macos && zip -qry ../antigravity-bypass-fa-macos.zip .)
+          cd ..
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/antigravity-bypass-fa-windows.zip
+            dist/antigravity-bypass-fa-macos.zip
+            dist/antigravity-bypass-fa-linux-x64.tar.gz
+            dist/android/*.apk
+          generate_release_notes: true

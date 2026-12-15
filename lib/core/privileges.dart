@@ -1,0 +1,87 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// Elevation helpers.
+///
+/// The engine patches files under protected paths and rewrites system DNS, so
+/// those operations need administrator/root rights. Instead of forcing the
+/// whole app to start elevated (which opens a UAC prompt before the user even
+/// sees the window, and fights with the C++ runner manifest), the app starts
+/// normally and re-launches itself once the user asks for a privileged action.
+class Privileges {
+  /// True when the current process already has the rights the engine needs.
+  static Future<bool> isElevated() async {
+    try {
+      if (Platform.isWindows) {
+        final result = await Process.run('powershell', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          r'[bool](([Security.Principal.WindowsPrincipal] '
+              '[Security.Principal.WindowsIdentity]::GetCurrent())'
+              '.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))',
+        ]);
+        return result.stdout.toString().trim().toLowerCase() == 'true';
+      }
+      final result = await Process.run('id', ['-u']);
+      return result.stdout.toString().trim() == '0';
+    } catch (_) {
+      // When in doubt, do not claim elevated rights: the engine will ask again
+      // and fail with a clear message instead of silently doing nothing.
+      return false;
+    }
+  }
+
+  /// Re-launches the current executable with elevated rights.
+  ///
+  /// Returns true when a new elevated instance was started; the caller should
+  /// then quit. Returns false when elevation was cancelled or unavailable.
+  static Future<bool> relaunchElevated() async {
+    final exe = Platform.resolvedExecutable;
+    final args = Platform.executableArguments;
+
+    try {
+      if (Platform.isWindows) {
+        // Start-Process -Verb RunAs is the supported way to raise the UAC
+        // prompt for another process.
+        final quotedExe = _psQuote(exe);
+        final quotedArgs = args.map(_psQuote).join(',');
+        final command =
+            'Start-Process -FilePath $quotedExe '
+            '-ArgumentList @($quotedArgs) -Verb RunAs';
+        final result = await Process.run('powershell', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          command,
+        ]);
+        return result.exitCode == 0;
+      }
+
+      if (Platform.isMacOS) {
+        final command = [exe, ...args].map(_shQuote).join(' ');
+        final result = await Process.run('/usr/bin/osascript', [
+          '-e',
+          'do shell script "$command" with administrator privileges',
+        ]);
+        return result.exitCode == 0;
+      }
+
+      // Linux: pkexec asks polkit for rights.
+      final result = await Process.run('pkexec', [exe, ...args]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Quotes a value for a PowerShell single-quoted string.
+  static String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
+
+  /// Quotes a value for a POSIX shell.
+  static String _shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
+
+  /// The command line that is currently running, for diagnostics.
+  static String describeCommand() =>
+      jsonEncode({'exe': Platform.resolvedExecutable, 'args': Platform.executableArguments});
+}
