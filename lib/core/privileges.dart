@@ -32,13 +32,15 @@ class Privileges {
     }
   }
 
-  /// Re-launches the current executable with elevated rights.
+  /// Re-launches the current executable with elevated rights, forwarding
+  /// [extraArgs] (for example `--run=unlock` so the elevated instance performs
+  /// the action the user already asked for).
   ///
   /// Returns true when a new elevated instance was started; the caller should
   /// then quit. Returns false when elevation was cancelled or unavailable.
-  static Future<bool> relaunchElevated() async {
+  static Future<bool> relaunchElevated({List<String> extraArgs = const []}) async {
     final exe = Platform.resolvedExecutable;
-    final args = Platform.executableArguments;
+    final args = <String>[...Platform.executableArguments, ...extraArgs];
 
     try {
       if (Platform.isWindows) {
@@ -46,10 +48,10 @@ class Privileges {
         // prompt for another process.
         final quotedExe = _psQuote(exe);
         // Start-Process rejects an empty -ArgumentList, so the switch is only
-        // added when the app was actually launched with arguments.
+        // added when there is something to forward.
         final commandArgs = args.isEmpty
             ? ''
-            : ' -ArgumentList ' + args.map(_psQuote).join(',');
+            : ' -ArgumentList @(' + args.map(_psArg).join(', ') + ')';
         final command =
             'Start-Process -FilePath $quotedExe$commandArgs -Verb RunAs';
         final result = await Process.run('powershell', [
@@ -62,10 +64,13 @@ class Privileges {
       }
 
       if (Platform.isMacOS) {
-        final command = [exe, ...args].map(_shQuote).join(' ');
+        final shellCommand = [exe, ...args].map(_shQuote).join(' ');
+        final appleScriptString = shellCommand
+            .replaceAll(r'\', r'\\')
+            .replaceAll('"', r'\"');
         final result = await Process.run('/usr/bin/osascript', [
           '-e',
-          'do shell script "$command" with administrator privileges',
+          'do shell script "$appleScriptString" with administrator privileges',
         ]);
         return result.exitCode == 0;
       }
@@ -80,6 +85,14 @@ class Privileges {
 
   /// Quotes a value for a PowerShell single-quoted string.
   static String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
+
+  /// Quotes one Start-Process argument: PowerShell joins the array with spaces,
+  /// so arguments containing whitespace are wrapped in double quotes first.
+  static String _psArg(String value) {
+    final needsQuotes = value.isEmpty || value.contains(' ') || value.contains('\t');
+    final arg = needsQuotes ? '"${value.replaceAll('"', r'\"')}"' : value;
+    return _psQuote(arg);
+  }
 
   /// Quotes a value for a POSIX shell.
   static String _shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'app_paths.dart';
+
 /// Minimal, crash-proof file logger.
 ///
 /// A packaged GUI app has no console, so when a startup step stalls or throws
@@ -10,25 +12,7 @@ class AppLog {
   static File? _file;
   static bool _failed = false;
 
-  static Directory get _dir {
-    final env = Platform.environment;
-    final override = env['AGFA_DATA_DIR'];
-    if (override != null && override.trim().isNotEmpty) {
-      return Directory(override.trim());
-    }
-    if (Platform.isWindows) {
-      final base = env['LOCALAPPDATA'] ?? '${env['USERPROFILE'] ?? '.'}\\AppData\\Local';
-      return Directory('$base\\AntigravityBypassFA');
-    }
-    if (Platform.isMacOS) {
-      return Directory(
-        '${env['HOME'] ?? '.'}/Library/Application Support/AntigravityBypassFA',
-      );
-    }
-    final home = env['HOME'] ?? '.';
-    final base = env['XDG_DATA_HOME'] ?? '$home/.local/share';
-    return Directory('$base/antigravity-bypass-fa');
-  }
+  static Directory get _dir => AppPaths.dataDir();
 
   static String get path => '${_dir.path}${Platform.pathSeparator}app.log';
 

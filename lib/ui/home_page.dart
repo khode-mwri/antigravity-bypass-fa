@@ -5,13 +5,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_log.dart';
+import '../core/app_paths.dart';
 import '../core/core_runner.dart';
 import '../core/privileges.dart';
 import '../i18n/fa.dart';
 import 'theme.dart';
 
+/// What each action button does, so the same definition drives the buttons,
+/// the progress label and the hand-over to the elevated instance.
+class _ActionSpec {
+  final List<String> args;
+  final String busyText;
+  final bool privileged;
+
+  const _ActionSpec(this.args, this.busyText, {this.privileged = true});
+}
+
+const Map<String, _ActionSpec> _actions = {
+  'unlock': _ActionSpec(['unlock'], Fa.workingUnlock),
+  'patch-files': _ActionSpec(['patch-files'], Fa.workingPatch),
+  'dns': _ActionSpec(['dns'], Fa.workingDns),
+  'tune': _ActionSpec(['tune'], Fa.workingTune),
+  'rollback': _ActionSpec(['rollback'], Fa.workingRollback),
+  'report': _ActionSpec(['report'], Fa.workingReport, privileged: false),
+};
+
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.pendingAction});
+
+  /// Action requested before a re-launch with administrator rights.
+  final String? pendingAction;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -29,12 +52,36 @@ class _HomePageState extends State<HomePage> {
   String _busyText = Fa.workingCheck;
   String _lastLog = '';
   String _lastLogTitle = '';
+  bool _pendingHandled = false;
 
   @override
   void initState() {
     super.initState();
-    _loadElevation();
-    _refresh(initial: true);
+    _init();
+  }
+
+  Future<void> _init() async {
+    await Future.wait([_loadElevation(), _refresh(initial: true)]);
+    if (!mounted) return;
+    _maybeRunPending();
+  }
+
+  /// Runs the action that caused the elevation re-launch, once.
+  void _maybeRunPending() {
+    final pending = widget.pendingAction;
+    if (pending == null || _pendingHandled) return;
+    _pendingHandled = true;
+    final spec = _actions[pending];
+    if (spec == null) {
+      AppLog.write('pending "$pending" unknown');
+      return;
+    }
+    if (spec.privileged && !_elevated) {
+      AppLog.write('pending "$pending" skipped: not elevated');
+      return;
+    }
+    AppLog.write('pending "$pending": running');
+    _runCommand(pending);
   }
 
   Future<void> _loadElevation() async {
@@ -48,8 +95,12 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  Future<void> _requestElevation() async {
-    final started = await Privileges.relaunchElevated();
+  Future<void> _requestElevation({String? action}) async {
+    final extra = <String>[
+      '--data-dir=${AppPaths.dataDir().path}',
+      if (action != null) '--run=$action',
+    ];
+    final started = await Privileges.relaunchElevated(extraArgs: extra);
     if (!mounted) return;
     if (!started) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -94,25 +145,28 @@ class _HomePageState extends State<HomePage> {
 
   // ── running core commands ─────────────────────────────────────────────────
 
-  Future<void> _runCommand(
-    List<String> args,
-    String busyText, {
-    bool privileged = true,
-  }) async {
-    if (_busy) return;
-    if (privileged && !_elevated) {
-      await _showElevationDialog();
+  Future<void> _runCommand(String action) async {
+    final spec = _actions[action];
+    if (spec == null || _busy) return;
+    if (spec.privileged && !_elevated) {
+      await _showElevationDialog(action);
       return;
     }
     setState(() {
       _busy = true;
-      _busyText = busyText;
+      _busyText = spec.busyText;
     });
 
     RunResult? result;
     String? failure;
     try {
-      result = await _runner.run(args, coreVersion: _coreVersion, privileged: privileged);
+      result = await _runner.run(
+        spec.args,
+        coreVersion: _coreVersion,
+        // On macOS/Linux the core asks for elevation itself (osascript/pkexec)
+        // when it is not already running privileged.
+        privileged: spec.privileged && !_elevated,
+      );
     } catch (error) {
       failure = _describe(error);
     }
@@ -121,12 +175,32 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _busy = false;
       _lastLog = result?.combined ?? failure ?? '';
-      _lastLogTitle = busyText;
+      _lastLogTitle = spec.busyText;
     });
 
     final ok = failure == null && (result?.ok ?? false);
-    _showOutcome(ok, failure ?? (result!.timedOut ? Fa.errTimeout : null));
+    String? detail = failure;
+    if (!ok && detail == null) {
+      if (result!.timedOut) {
+        detail = Fa.errTimeout;
+      } else {
+        detail = _lastMeaningfulLine(result);
+      }
+    }
+    _showOutcome(ok, detail);
     await _refresh();
+  }
+
+  /// Last non-empty output line, shortened so the snack bar stays readable.
+  String? _lastMeaningfulLine(RunResult result) {
+    final lines = result.combined
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return null;
+    final last = lines.last;
+    return last.length > 160 ? '${last.substring(0, 157)}…' : last;
   }
 
   String get _coreVersion => _state.version ?? '3.2.1';
@@ -157,7 +231,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _showElevationDialog() async {
+  Future<void> _showElevationDialog(String action) async {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -178,7 +252,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (go == true) {
-      await _requestElevation();
+      await _requestElevation(action: action);
     }
   }
 
@@ -204,7 +278,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (confirmed == true) {
-      await _runCommand(const ['rollback'], Fa.workingRollback);
+      await _runCommand('rollback');
     }
   }
 
@@ -281,7 +355,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 18),
                     if (!_checkingElevation && !_elevated) ...[
-                      _AdminBanner(onElevate: _requestElevation),
+                      _AdminBanner(onElevate: () => _requestElevation()),
                       const SizedBox(height: 14),
                     ],
                     if (_fatalError != null)
@@ -294,28 +368,12 @@ class _HomePageState extends State<HomePage> {
                       _ActionsCard(
                         state: _state,
                         busy: _busy,
-                        onUnlock: () => _runCommand(
-                          const ['unlock'],
-                          Fa.workingUnlock,
-                        ),
-                        onPatchOnly: () => _runCommand(
-                          const ['patch-files'],
-                          Fa.workingPatch,
-                        ),
-                        onDnsOnly: () => _runCommand(
-                          const ['dns'],
-                          Fa.workingDns,
-                        ),
-                        onTune: () => _runCommand(
-                          const ['tune'],
-                          Fa.workingTune,
-                        ),
+                        onUnlock: () => _runCommand('unlock'),
+                        onPatchOnly: () => _runCommand('patch-files'),
+                        onDnsOnly: () => _runCommand('dns'),
+                        onTune: () => _runCommand('tune'),
                         onRollback: _confirmRollback,
-                        onReport: () => _runCommand(
-                          const ['report'],
-                          Fa.workingReport,
-                          privileged: false,
-                        ),
+                        onReport: () => _runCommand('report'),
                       ),
                       const SizedBox(height: 18),
                       _FindingsCard(findings: _state.findings),

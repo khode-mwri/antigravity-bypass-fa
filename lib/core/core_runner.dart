@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../i18n/findings_fa.dart';
 import 'app_log.dart';
+import 'app_paths.dart';
 
 /// Visual tone of a status row, mirroring the core's own colour semantics.
 enum Tone { ok, warn, muted }
@@ -54,8 +55,9 @@ class Finding {
       explanation: translated?.explanation ??
           (json['explanation_ru']?.toString() ?? ''),
       hint: translated?.hint ?? rawHint ?? '',
-      // The original text is only kept when we had to fall back to it, so the
-      // "raw details" section never repeats a translation.
+      // With a translation, keep the original text as reference material for
+      // the "raw details" section. For unknown ids the title already shows the
+      // original, so there is nothing to repeat.
       rawTitle: translated == null ? null : rawTitle,
       rawHint: translated == null ? null : rawHint,
     );
@@ -151,27 +153,7 @@ class CoreRunner {
   String? _lastExtractedVersion;
 
   /// Directory that holds the extracted core binary.
-  static Directory dataDir() {
-    final env = Platform.environment;
-    // Portable / test mode: keep every artefact inside a caller-chosen folder.
-    final override = env['AGFA_DATA_DIR'];
-    if (override != null && override.trim().isNotEmpty) {
-      return Directory(override.trim());
-    }
-    final String base;
-    if (Platform.isWindows) {
-      base = env['LOCALAPPDATA'] ??
-          '${env['USERPROFILE'] ?? '.'}\\AppData\\Local';
-      return Directory('$base\\AntigravityBypassFA');
-    }
-    if (Platform.isMacOS) {
-      final home = env['HOME'] ?? '.';
-      return Directory('$home/Library/Application Support/AntigravityBypassFA');
-    }
-    final xdg = env['XDG_DATA_HOME'];
-    final home = env['HOME'] ?? '.';
-    return Directory('${xdg ?? '$home/.local/share'}/antigravity-bypass-fa');
-  }
+  static Directory dataDir() => AppPaths.dataDir();
 
   String get _binaryName {
     if (Platform.isWindows) return 'core.exe';
@@ -288,11 +270,16 @@ class CoreRunner {
     }
 
     if (Platform.isMacOS) {
-      final quoted = invocation
-          .map((part) => "'" + part.replaceAll("'", "'\\''") + "'")
+      // Build a single-quoted POSIX command, then escape it for the AppleScript
+      // string literal (backslashes and double quotes).
+      final shellCommand = invocation
+          .map((part) => "'" + part.replaceAll("'", r"'\''") + "'")
           .join(' ');
+      final appleScriptString = shellCommand
+          .replaceAll(r'\', r'\\')
+          .replaceAll('"', r'\"');
       final script =
-          'do shell script "$quoted" with administrator privileges';
+          'do shell script "$appleScriptString" with administrator privileges';
       return ('/usr/bin/osascript', ['-e', script]);
     }
 
@@ -305,16 +292,22 @@ class CoreRunner {
 
   /// Reads the machine-readable diagnosis (`doctor --json`).
   Future<CoreState> loadState({String coreVersion = '3.2.1'}) async {
-    final doctor = await run(
-      ['doctor', '--json'],
-      coreVersion: coreVersion,
-      timeout: const Duration(minutes: 3),
-    );
-    final status = await run(
-      ['status'],
-      coreVersion: coreVersion,
-      timeout: const Duration(minutes: 1),
-    );
+    // Both commands are independent and the diagnosis can take several seconds,
+    // so they run at the same time to keep start-up fast.
+    final results = await Future.wait([
+      run(
+        ['doctor', '--json'],
+        coreVersion: coreVersion,
+        timeout: const Duration(minutes: 3),
+      ),
+      run(
+        ['status'],
+        coreVersion: coreVersion,
+        timeout: const Duration(minutes: 1),
+      ),
+    ]);
+    final doctor = results[0];
+    final status = results[1];
 
     Map<String, dynamic>? json;
     for (final candidate in _jsonCandidates(doctor.stdout)) {
@@ -326,7 +319,7 @@ class CoreRunner {
       }
     }
 
-    final rows = _parseStatus(status.stdout);
+    final rows = parseStatusOutput(status.stdout);
     final findings = <Finding>[
       for (final raw in (json?['findings'] as List<dynamic>? ?? const []))
         if (raw is Map<String, dynamic>) Finding.fromJson(raw),
@@ -366,7 +359,8 @@ class CoreRunner {
     }
   }
 
-  List<StatusRow> _parseStatus(String text) {
+  /// Parses the framed `status` output of the core into rows.
+  static List<StatusRow> parseStatusOutput(String text) {
     const labels = <String, String>{
       'Обход': 'bypass',
       'Фоновая служба': 'service',
@@ -399,14 +393,17 @@ class CoreRunner {
     return rows;
   }
 
-  StatusRow _row(String key, String rawValue) {
+  static StatusRow _row(String key, String rawValue) {
     final value = rawValue.replaceAll(RegExp(r'^[–\-✓×✗]\s*'), '').trim();
-    final (text, tone) = _translateValue(value);
+    final (text, tone) = translateStatusValue(value);
     return StatusRow(key, key, text, tone);
   }
 
   /// Maps a Russian status value to Persian text plus a tone.
-  (String, Tone) _translateValue(String value) {
+  ///
+  /// Negative phrases must be matched before their positive substrings
+  /// ("Не настроено" contains "Настроено").
+  static (String, Tone) translateStatusValue(String value) {
     bool has(String needle) => value.contains(needle);
 
     if (has('Не отвечает') || has('не отвечает')) {
@@ -421,11 +418,11 @@ class CoreRunner {
     if (has('Настроено частично')) {
       return ('نیمه‌کاره', Tone.warn);
     }
-    if (has('Настроено')) {
-      return ('پیکربندی شده', Tone.ok);
-    }
     if (has('Не настроено')) {
       return ('پیکربندی نشده', Tone.warn);
+    }
+    if (has('Настроено')) {
+      return ('پیکربندی شده', Tone.ok);
     }
     if (has('Никогда') || has('Нет свежих') || has('Нет событий')) {
       return ('رویدادی ثبت نشده', Tone.muted);

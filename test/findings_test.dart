@@ -58,4 +58,48 @@ void main() {
       expect(Severity.values.length, 3);
     });
   });
+
+  group('status translation', () {
+    test('negative phrase wins over its positive substring', () {
+      // "Не настроено" contains "Настроено": the order of checks matters.
+      final (text, tone) = CoreRunner.translateStatusValue('Не настроено');
+      expect(text, 'پیکربندی نشده');
+      expect(tone, Tone.warn);
+    });
+
+    test('positive phrases map to ok', () {
+      expect(CoreRunner.translateStatusValue('Настроено'), ('پیکربندی شده', Tone.ok));
+      expect(CoreRunner.translateStatusValue('Работает'), ('در حال اجرا', Tone.ok));
+    });
+
+    test('disabled and unknown values stay muted', () {
+      expect(CoreRunner.translateStatusValue('Выключен'), ('خاموش', Tone.muted));
+      final (unknown, tone) = CoreRunner.translateStatusValue('Что-то новое');
+      expect(unknown, 'Что-то новое');
+      expect(tone, Tone.muted);
+    });
+  });
+
+  group('status output parsing', () {
+    test('parses framed rows and keeps the core order', () {
+      const sample = """
+  ╭─ Текущий статус ──────────────────────────────╮
+  │                                                │
+  │  Обход             – Выключен                  │
+  │  Фоновая служба    – Работает                  │
+  │  Antigravity       ✓ Настроено                 │
+  │  Antigravity IDE   – Не найдена                │
+  │  Antigravity CLI   – Не найдено                │
+  │  Модель (журнал)   – Нет свежих событий        │
+  │                                                │
+  ╰────────────────────────────────────────────────╯
+""";
+      final rows = CoreRunner.parseStatusOutput(sample);
+      expect(rows.map((r) => r.key).toList(),
+          ['bypass', 'service', 'core', 'ide', 'cli', 'model']);
+      expect(rows.first.value, 'خاموش');
+      expect(rows[2].tone, Tone.ok);
+      expect(rows[3].value, 'پیدا نشد');
+    });
+  });
 }
