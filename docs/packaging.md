@@ -60,7 +60,7 @@ $env:AGFA_DATA_DIR = "D:\agfa-data"
 
 ## دسترسی مدیر
 
-عملیات تغییردهنده (`unlock`, `patch-files`, `dns`, `rollback`, `tune`) به دسترسی مدیر نیاز دارند:
+عملیات تغییردهنده (`patch-files`, `rollback`, `tune`) به دسترسی مدیر نیاز دارند:
 
 - **ویندوز:** اپ با دکمهٔ «اجرای دوباره با دسترسی مدیر» خودش را با `Start-Process -Verb RunAs` بالا می‌آورد.
   از manifest استفاده نمی‌کنیم، چون لینکر MSVC خودش `/MANIFESTUAC:level='asInvoker'` را می‌گذارد و

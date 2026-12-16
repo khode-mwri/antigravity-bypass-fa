@@ -319,25 +319,35 @@ class CoreRunner {
       }
     }
 
-    final rows = parseStatusOutput(status.stdout);
+    final allRows = parseStatusOutput(status.stdout);
+    // The app only patches files and leaves the network to the user's TUN VPN,
+    // so the DNS-bypass rows ("Обход", "Фоновая служба") are not shown.
+    final rows = allRows
+        .where((row) => row.key != 'bypass' && row.key != 'service')
+        .toList();
+    final patched = allRows.any(
+      (row) =>
+          (row.key == 'core' || row.key == 'ide' || row.key == 'cli') &&
+          row.tone == Tone.ok,
+    );
+
+    // Findings about the DNS-based bypass are not actionable in patch-only
+    // mode (the network is handled by the VPN tunnel): "bypass_not_enabled"
+    // would always fire, and "tun_vpn_fake_ip" is expected with a TUN VPN.
+    const dnsOnlyFindings = {'bypass_not_enabled', 'tun_vpn_fake_ip'};
     final findings = <Finding>[
       for (final raw in (json?['findings'] as List<dynamic>? ?? const []))
-        if (raw is Map<String, dynamic>) Finding.fromJson(raw),
+        if (raw is Map<String, dynamic>)
+          if (!dnsOnlyFindings.contains((raw['id'] ?? '').toString()))
+            Finding.fromJson(raw),
     ];
 
     final version = json?['bypass_version']?.toString();
-    StatusRow? bypassRow;
-    for (final row in rows) {
-      if (row.key == 'bypass') {
-        bypassRow = row;
-        break;
-      }
-    }
 
     return CoreState(
       version: version,
       healthy: json?['healthy'] == true,
-      bypassEnabled: bypassRow?.tone == Tone.ok,
+      bypassEnabled: patched,
       platform: json?['os']?.toString() ?? '',
       architecture: json?['architecture']?.toString() ?? '',
       rows: rows,

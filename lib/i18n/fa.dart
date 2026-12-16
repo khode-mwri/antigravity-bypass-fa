@@ -4,7 +4,7 @@
 /// and keeps the UI code free of hard-coded text.
 class Fa {
   static const appName = 'آنتی‌گراویتی بایپس';
-  static const appTagline = 'رفع تحریم و قفل منطقه‌ای Antigravity و Gemini، بدون VPN';
+  static const appTagline = 'پچ فایل‌های Antigravity برای کار با فیلترشکن در حالت TUN';
   static const version = 'نسخهٔ';
 
   // ── status card ────────────────────────────────────────────────────────────
@@ -18,11 +18,7 @@ class Fa {
 
   // ── actions ───────────────────────────────────────────────────────────────
   static const actionUnlock = 'فعال‌سازی بایپس';
-  static const actionUnlockHint = 'پچ فایل‌ها + تنظیم DNS، یک‌جا';
-  static const actionPatchOnly = 'فقط پچ فایل‌ها';
-  static const actionPatchOnlyHint = 'مناسب وقتی VPN خارجی روشن است';
-  static const actionDnsOnly = 'فقط تنظیم DNS';
-  static const actionDnsOnlyHint = 'بدون تغییر فایل‌های برنامه';
+  static const actionUnlockHint = 'پچ فایل‌های Antigravity';
   static const actionTune = 'بهینه‌سازی شبکه';
   static const actionTuneHint = 'تنظیم TCP برای سرعت بیشتر';
   static const actionRollback = 'غیرفعال‌سازی و بازگردانی';
@@ -50,14 +46,18 @@ class Fa {
   // ── overall health ────────────────────────────────────────────────────────
   static const healthOk = 'همه‌چیز مرتب است';
   static const healthWarn = 'چند مورد نیاز به بررسی دارد';
-  static const healthOff = 'بایپس خاموش است';
+  static const healthOff = 'هنوز پچ نشده است';
   static const healthChecking = 'در حال بررسی…';
+
+  // ── TUN tunnel notice ─────────────────────────────────────────────────────
+  static const tunNoticeTitle = 'فیلترشکن را روی حالت TUN قرار دهید';
+  static const tunNotice =
+      'آنتی‌گراویتی با تانل فیلترشکن کار می‌کند، نه با DNS. لطفاً فیلترشکن خود را روی حالت TUN (تانل) قرار دهید.';
 
   // ── progress / dialogs ────────────────────────────────────────────────────
   static const working = 'در حال انجام…';
   static const workingUnlock = 'در حال فعال‌سازی بایپس…';
   static const workingPatch = 'در حال پچ کردن فایل‌ها…';
-  static const workingDns = 'در حال تنظیم DNS…';
   static const workingRollback = 'در حال بازگردانی…';
   static const workingTune = 'در حال بهینه‌سازی شبکه…';
   static const workingCheck = 'در حال بررسی وضعیت…';

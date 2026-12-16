@@ -4,14 +4,19 @@
   <a href="README.md">فارسی</a> · <b>English</b>
 </p>
 
-A desktop application that removes the **"User location is not supported"** and
-**"User is ineligible"** errors in **Google Antigravity**, **Gemini** and the
-**VS Code / Cursor / Windsurf** extensions — without a VPN.
+A desktop application that patches the files of **Google Antigravity**, **Gemini**
+and the **VS Code / Cursor / Windsurf** extensions so the
+**"User location is not supported"** and **"User is ineligible"** errors can be
+avoided.
+
+> ⚠️ **This app only patches files and relies on your VPN.** Antigravity works
+> with a VPN in **TUN (tunnel) mode**, not with DNS. Please set your VPN to **TUN**
+> mode.
 
 This repository is a **Persian, right-to-left graphical front-end** for the
 open-source engine [`antigravity-bypass-russia`](https://github.com/vezlin1/antigravity-bypass-russia)
-(MIT). All network, DNS and binary-patching logic belongs to that project; this
-app owns the user experience.
+(MIT). All binary-patching logic belongs to that project; this app owns the user
+experience.
 
 ![App window](docs/screenshot.png)
 
@@ -21,9 +26,7 @@ app owns the user experience.
 
 | Action | Description |
 |---|---|
-| **Enable bypass** | Patches Antigravity files and configures DNS in one step |
-| **Patch files only** | Best when a foreign VPN is active |
-| **DNS only** | Leaves application files untouched |
+| **Enable bypass** | Patches Antigravity files (no DNS changes) |
 | **Tune network** | TCP auto-tuning for faster downloads |
 | **Rollback** | Restores everything with one click |
 | **Diagnosis** | Every finding translated to Persian with a fix hint |
@@ -92,5 +95,5 @@ flutter test
 - Engine: [vezlin1/antigravity-bypass-russia](https://github.com/vezlin1/antigravity-bypass-russia) — **MIT**.
 - This UI layer: MIT (see [`LICENSE`](LICENSE)).
 
-The app changes system state (application files and DNS settings) and is
+The app changes system state (application files) and is
 provided **as is**; use the rollback action and consider your own risk.

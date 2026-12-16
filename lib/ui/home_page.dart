@@ -22,9 +22,7 @@ class _ActionSpec {
 }
 
 const Map<String, _ActionSpec> _actions = {
-  'unlock': _ActionSpec(['unlock'], Fa.workingUnlock),
   'patch-files': _ActionSpec(['patch-files'], Fa.workingPatch),
-  'dns': _ActionSpec(['dns'], Fa.workingDns),
   'tune': _ActionSpec(['tune'], Fa.workingTune),
   'rollback': _ActionSpec(['rollback'], Fa.workingRollback),
   'report': _ActionSpec(['report'], Fa.workingReport, privileged: false),
@@ -366,11 +364,8 @@ class _HomePageState extends State<HomePage> {
                       _StatusCard(rows: _state.rows, loading: _loading),
                       const SizedBox(height: 18),
                       _ActionsCard(
-                        state: _state,
                         busy: _busy,
-                        onUnlock: () => _runCommand('unlock'),
-                        onPatchOnly: () => _runCommand('patch-files'),
-                        onDnsOnly: () => _runCommand('dns'),
+                        onApply: () => _runCommand('patch-files'),
                         onTune: () => _runCommand('tune'),
                         onRollback: _confirmRollback,
                         onReport: () => _runCommand('report'),
@@ -595,13 +590,15 @@ class _HealthBanner extends StatelessWidget {
     if (loading) {
       return (Palette.textFaint, Icons.hourglass_empty_rounded, Fa.healthChecking);
     }
-    if (state.bypassEnabled && state.healthy) {
-      return (Palette.accent, Icons.verified_rounded, Fa.healthOk);
+    if (!state.bypassEnabled) {
+      return (Palette.textMuted, Icons.power_settings_new_rounded, Fa.healthOff);
     }
-    if (state.bypassEnabled) {
+    final hasWarning =
+        state.findings.any((finding) => finding.severity != Severity.info);
+    if (hasWarning) {
       return (Palette.warn, Icons.warning_amber_rounded, Fa.healthWarn);
     }
-    return (Palette.textMuted, Icons.power_settings_new_rounded, Fa.healthOff);
+    return (Palette.accent, Icons.verified_rounded, Fa.healthOk);
   }
 }
 
@@ -756,23 +753,90 @@ class _StatusLineState extends State<_StatusLine> {
   }
 }
 
+class _TunNotice extends StatelessWidget {
+  const _TunNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Palette.info.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Palette.info.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: Palette.info.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.vpn_lock_rounded,
+                size: 18, color: Palette.info),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text(
+                  Fa.tunNoticeTitle,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: Palette.text,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  Fa.tunNotice,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.7,
+                    color: Palette.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Palette.info,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              'TUN',
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF04150F),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ActionsCard extends StatelessWidget {
   const _ActionsCard({
-    required this.state,
     required this.busy,
-    required this.onUnlock,
-    required this.onPatchOnly,
-    required this.onDnsOnly,
+    required this.onApply,
     required this.onTune,
     required this.onRollback,
     required this.onReport,
   });
 
-  final CoreState state;
   final bool busy;
-  final VoidCallback onUnlock;
-  final VoidCallback onPatchOnly;
-  final VoidCallback onDnsOnly;
+  final VoidCallback onApply;
   final VoidCallback onTune;
   final VoidCallback onRollback;
   final VoidCallback onReport;
@@ -783,10 +847,12 @@ class _ActionsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const _TunNotice(),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: busy ? null : onUnlock,
+              onPressed: busy ? null : onApply,
               icon: const Icon(Icons.bolt_rounded, size: 20),
               label: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -810,18 +876,6 @@ class _ActionsCard extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
-              _SecondaryAction(
-                icon: Icons.edit_note_rounded,
-                label: Fa.actionPatchOnly,
-                hint: Fa.actionPatchOnlyHint,
-                onTap: busy ? null : onPatchOnly,
-              ),
-              _SecondaryAction(
-                icon: Icons.dns_outlined,
-                label: Fa.actionDnsOnly,
-                hint: Fa.actionDnsOnlyHint,
-                onTap: busy ? null : onDnsOnly,
-              ),
               _SecondaryAction(
                 icon: Icons.speed_rounded,
                 label: Fa.actionTune,
